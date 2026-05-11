@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>美股評價系統</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#09090f;--surface:#11131c;--surface2:#181b27;--border:#1e2235;
+  --accent:#00c8ff;--accent2:#ff6b2b;
+  --green:#00e676;--yellow:#ffd740;--red:#ff4f4f;
+  --text:#dde2f0;--muted:#5a6278;
+  --font-d:'Bebas Neue',sans-serif;
+  --font-m:'IBM Plex Mono',monospace;
+  --font-b:'IBM Plex Sans',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:var(--font-b);min-height:100vh;}
+body::before{content:'';position:fixed;inset:0;
+  background-image:linear-gradient(rgba(0,200,255,.02) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(0,200,255,.02) 1px,transparent 1px);
+  background-size:38px 38px;pointer-events:none;z-index:0;}
+.wrap{max-width:1120px;margin:0 auto;padding:36px 20px;position:relative;z-index:1;}
+
+/* HEADER */
+.hdr{text-align:center;margin-bottom:36px;}
+.hdr-sub{font-family:var(--font-m);font-size:10px;letter-spacing:5px;color:var(--accent);margin-bottom:8px;}
+.hdr h1{font-family:var(--font-d);font-size:clamp(48px,8vw,80px);letter-spacing:3px;line-height:1;
+  background:linear-gradient(120deg,#dde2f0,var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.hdr p{color:var(--muted);font-family:var(--font-m);font-size:10px;letter-spacing:1px;margin-top:10px;line-height:1.9;}
+
+/* SERVER STATUS */
+.srv-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:4px;
+  font-family:var(--font-m);font-size:10px;margin-bottom:16px;border:1px solid;letter-spacing:1px;}
+.srv-bar.ok{background:rgba(0,230,118,.06);border-color:rgba(0,230,118,.25);color:var(--green);}
+.srv-bar.fail{background:rgba(255,79,79,.06);border-color:rgba(255,79,79,.25);color:var(--red);}
+.srv-bar.checking{background:rgba(0,200,255,.06);border-color:rgba(0,200,255,.2);color:var(--accent);}
+.srv-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.srv-dot.ok{background:var(--green);box-shadow:0 0 6px var(--green);}
+.srv-dot.fail{background:var(--red);}
+.srv-dot.pulse{background:var(--accent);animation:pulse 1s ease infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+/* SETUP GUIDE */
+.setup{background:var(--surface);border:1px solid rgba(255,107,43,.3);border-radius:6px;
+  padding:20px 24px;margin-bottom:20px;display:none;}
+.setup.on{display:block;}
+.setup-title{font-family:var(--font-d);font-size:22px;letter-spacing:2px;color:var(--accent2);margin-bottom:14px;}
+.setup-steps{display:flex;flex-direction:column;gap:10px;}
+.setup-step{font-family:var(--font-m);font-size:11px;line-height:1.7;color:var(--text);}
+.setup-step b{color:var(--accent);}
+.setup-step code{background:var(--surface2);padding:2px 8px;border-radius:3px;
+  color:var(--green);font-size:11px;border:1px solid var(--border);}
+.setup-num{display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--accent2);
+  color:#000;font-size:10px;font-weight:700;text-align:center;line-height:20px;margin-right:8px;flex-shrink:0;}
+
+/* SEARCH */
+.search-card{background:var(--surface);border:1px solid var(--border);border-radius:6px;
+  padding:20px 24px;margin-bottom:20px;position:relative;overflow:hidden;}
+.search-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));}
+.search-row{display:flex;gap:12px;}
+.ticker-in{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:4px;
+  padding:13px 20px;font-family:var(--font-m);font-size:24px;font-weight:600;
+  color:var(--accent);letter-spacing:5px;text-transform:uppercase;outline:none;
+  transition:border-color .2s,box-shadow .2s;}
+.ticker-in::placeholder{color:var(--border);letter-spacing:2px;}
+.ticker-in:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,200,255,.1);}
+.go-btn{background:linear-gradient(135deg,var(--accent),#007faa);color:#000;
+  border:none;border-radius:4px;padding:13px 28px;
+  font-family:var(--font-d);font-size:20px;letter-spacing:2px;
+  cursor:pointer;transition:opacity .2s,transform .1s;white-space:nowrap;}
+.go-btn:hover{opacity:.88;}.go-btn:active{transform:scale(.97);}
+.go-btn:disabled{opacity:.35;cursor:not-allowed;}
+.hint{margin-top:9px;font-family:var(--font-m);font-size:10px;color:var(--muted);letter-spacing:1px;}
+
+/* LOADING */
+.loading{display:none;text-align:center;padding:52px 20px;}
+.loading.on{display:block;}
+.spin{width:34px;height:34px;border:2px solid var(--border);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 12px;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.load-txt{font-family:var(--font-m);font-size:11px;color:var(--accent);letter-spacing:3px;}
+
+/* ERROR */
+.err{display:none;background:rgba(255,79,79,.06);border:1px solid rgba(255,79,79,.3);
+  border-radius:4px;padding:14px 18px;font-family:var(--font-m);font-size:11px;color:var(--red);line-height:1.9;margin-bottom:16px;}
+.err.on{display:block;}
+
+/* RESULTS */
+.res{display:none;}.res.on{display:block;}
+
+/* STOCK HEADER */
+.stk-hdr{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;
+  gap:14px;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border);}
+.stk-left .tkr{font-family:var(--font-d);font-size:54px;letter-spacing:3px;color:var(--accent);line-height:1;}
+.stk-left .cname{font-family:var(--font-m);font-size:11px;color:var(--muted);margin-top:5px;letter-spacing:1px;}
+.stk-left .stag{display:inline-block;margin-top:7px;background:rgba(0,200,255,.07);
+  border:1px solid rgba(0,200,255,.2);padding:2px 9px;border-radius:2px;
+  font-family:var(--font-m);font-size:9px;letter-spacing:2px;color:var(--accent);}
+.price-block{text-align:right;}
+.price-block .price{font-family:var(--font-d);font-size:40px;color:var(--text);letter-spacing:1px;}
+.price-block .chg{font-family:var(--font-m);font-size:12px;margin-top:3px;}
+.price-block .mcap{font-family:var(--font-m);font-size:9px;color:var(--muted);margin-top:3px;letter-spacing:1px;}
+
+/* TWO COLUMN */
+.main-cols{display:grid;grid-template-columns:1fr 430px;gap:20px;margin-bottom:24px;align-items:start;}
+@media(max-width:880px){.main-cols{grid-template-columns:1fr;}}
+
+/* CHART */
+.chart-panel{background:var(--surface);border:1px solid var(--border);border-radius:5px;
+  overflow:hidden;position:sticky;top:20px;}
+.chart-title{padding:10px 14px;font-family:var(--font-m);font-size:9px;letter-spacing:2px;
+  color:var(--accent);border-bottom:1px solid var(--border);background:var(--surface2);
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;}
+.legend{display:flex;gap:10px;flex-wrap:wrap;}
+.leg{display:flex;align-items:center;gap:4px;font-size:8px;color:var(--muted);}
+.leg-line{width:14px;height:2px;border-radius:1px;flex-shrink:0;}
+.leg-dash{width:14px;flex-shrink:0;border-top:2px dashed rgba(255,215,64,.7);}
+canvas{display:block;width:100%;}
+.chart-err{padding:32px;text-align:center;font-family:var(--font-m);font-size:10px;color:var(--muted);line-height:1.8;}
+
+/* SECTION */
+.sec{font-family:var(--font-m);font-size:9px;letter-spacing:4px;color:var(--accent);
+  text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:10px;}
+.sec::after{content:'';flex:1;height:1px;background:var(--border);}
+
+/* RATING CARDS */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px;}
+@media(max-width:560px){.cards{grid-template-columns:1fr;}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:5px;
+  padding:18px;position:relative;overflow:hidden;animation:fadeUp .35s ease both;}
+.card:nth-child(1){animation-delay:.04s;}.card:nth-child(2){animation-delay:.1s;}.card:nth-child(3){animation-delay:.16s;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;}
+.card.zk::after{background:linear-gradient(90deg,#4a9eff,#0066cc);}
+.card.tr::after{background:linear-gradient(90deg,#ff6b2b,#cc4400);}
+.card.sa::after{background:linear-gradient(90deg,#f59e0b,#d97706);}
+.card-src{font-family:var(--font-m);font-size:8px;letter-spacing:3px;color:var(--muted);margin-bottom:12px;}
+.card-score{font-family:var(--font-d);font-size:48px;line-height:1;margin-bottom:3px;}
+.card-lbl{font-size:10px;font-weight:600;letter-spacing:1px;margin-bottom:12px;}
+.c-g{color:var(--green);}.c-y{color:var(--yellow);}.c-r{color:var(--red);}.c-n{color:var(--muted);}
+.metrics{border-top:1px solid var(--border);padding-top:11px;display:flex;flex-direction:column;gap:7px;}
+.mrow{display:flex;justify-content:space-between;align-items:baseline;gap:4px;}
+.mkey{font-family:var(--font-m);font-size:8px;color:var(--muted);flex-shrink:0;}
+.mv{font-family:var(--font-m);font-size:9px;font-weight:600;text-align:right;}
+
+/* TABLE */
+.tbl{width:100%;border-collapse:collapse;background:var(--surface);
+  border:1px solid var(--border);border-radius:5px;overflow:hidden;margin-bottom:22px;}
+.tbl th{background:var(--surface2);font-family:var(--font-m);font-size:8px;letter-spacing:2px;
+  color:var(--muted);text-transform:uppercase;padding:10px 14px;text-align:left;
+  border-bottom:1px solid var(--border);}
+.tbl td{padding:11px 14px;font-family:var(--font-m);font-size:10px;
+  border-bottom:1px solid rgba(30,34,53,.5);vertical-align:top;line-height:1.5;}
+.tbl tr:last-child td{border-bottom:none;}
+.tbl tr:hover td{background:rgba(0,200,255,.02);}
+
+/* PILLS */
+.pill{display:inline-block;padding:2px 8px;border-radius:2px;
+  font-family:var(--font-m);font-size:8px;letter-spacing:1px;font-weight:600;}
+.p-buy{background:rgba(0,230,118,.1);color:var(--green);border:1px solid rgba(0,230,118,.3);}
+.p-hold{background:rgba(255,215,64,.1);color:var(--yellow);border:1px solid rgba(255,215,64,.3);}
+.p-sell{background:rgba(255,79,79,.1);color:var(--red);border:1px solid rgba(255,79,79,.3);}
+.p-na{background:rgba(90,98,120,.1);color:var(--muted);border:1px solid rgba(90,98,120,.3);}
+
+/* LINK CARDS */
+.lk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px;}
+@media(max-width:620px){.lk-grid{grid-template-columns:1fr;}}
+.lk{background:var(--surface);border:1px solid var(--border);border-radius:5px;
+  padding:14px 18px;text-decoration:none;color:var(--text);
+  transition:border-color .2s,background .2s;display:block;}
+.lk:hover{border-color:rgba(0,200,255,.4);background:rgba(0,200,255,.03);}
+.lk-src{font-family:var(--font-m);font-size:8px;letter-spacing:3px;color:var(--muted);margin-bottom:6px;}
+.lk-name{font-size:12px;font-weight:600;margin-bottom:3px;}
+.lk-desc{font-family:var(--font-m);font-size:9px;color:var(--muted);line-height:1.6;}
+.lk-arr{font-family:var(--font-m);font-size:9px;color:var(--accent);margin-top:8px;}
+
+.footer{text-align:center;padding-top:22px;border-top:1px solid var(--border);
+  font-family:var(--font-m);font-size:9px;color:var(--muted);letter-spacing:2px;line-height:2;}
+.na{color:var(--muted);font-style:italic;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<div class="hdr">
+  <div class="hdr-sub">▸ US EQUITY RESEARCH TERMINAL</div>
+  <h1>STOCK RATER</h1>
+  <p>Yahoo Finance 真實數據 · Zacks · TipRanks · Seeking Alpha 評估<br>K線圖 + MA5 + MA10 + BB20(±1σ)</p>
+</div>
+
+<!-- SERVER STATUS -->
+<div class="srv-bar checking" id="srvBar">
+  <div class="srv-dot pulse" id="srvDot"></div>
+  <span id="srvTxt">正在連線伺服器...</span>
+</div>
+
+
+<!-- SEARCH -->
+<div class="search-card">
+  <div class="search-row">
+    <input type="text" class="ticker-in" id="tin" placeholder="AAPL" maxlength="10" autocomplete="off" spellcheck="false"/>
+    <button class="go-btn" id="goBtn" onclick="run()">ANALYZE</button>
+  </div>
+  <div class="hint">▸ 輸入美股代號後按 Enter 或點擊 ANALYZE &nbsp;·&nbsp; 例：AAPL &nbsp;NVDA &nbsp;TSLA &nbsp;MSFT &nbsp;AMZN &nbsp;GOOGL</div>
+</div>
+
+<div class="err" id="errBox"></div>
+<div class="loading" id="loading">
+  <div class="spin"></div>
+  <div class="load-txt" id="loadTxt">正在抓取 Yahoo Finance 數據...</div>
+</div>
+<div class="res" id="res"></div>
+
+<div class="footer">
+  STOCK RATER · Python + yfinance · Canvas K線圖 · MA5/MA10/BB20±1σ<br>
+  數據來源：Yahoo Finance（免費）· 僅供參考，不構成投資建議
+</div>
+</div>
+
+<script>
+const BASE  = location.protocol === 'file:' ? 'http://localhost:8765' : '';
+const tin   = document.getElementById('tin');
+const goBtn = document.getElementById('goBtn');
+
+/* ── Server health check ── */
+async function checkServer(){
+  const bar = document.getElementById('srvBar');
+  const dot = document.getElementById('srvDot');
+  const txt = document.getElementById('srvTxt');
+  try{
+    const r = await fetch(BASE+'/ping', {signal: AbortSignal.timeout(2500)});
+    if(r.ok){
+      bar.className = 'srv-bar ok';
+      dot.className = 'srv-dot ok';
+      txt.textContent = '✓ 伺服器已連線 — 可以開始查詢';
+      goBtn.disabled = false;
+      return true;
+    }
+  }catch{}
+  bar.className = 'srv-bar fail';
+  dot.className = 'srv-dot fail';
+  txt.textContent = '✗ 伺服器未回應 — 請稍後再試';
+  goBtn.disabled = true;
+  return false;
+}
+
+// Check on load, then every 3 seconds
+checkServer();
+setInterval(checkServer, 3000);
+
+tin.addEventListener('keydown', e => { if(e.key==='Enter') run(); });
+tin.addEventListener('input',   e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z.\-]/g,''); });
+
+/* ── Helpers ── */
+function isOk(v){ return v !== null && v !== undefined && v !== '' && !(typeof v==='number' && isNaN(v)); }
+function fmtN(n, d=2){
+  if(!isOk(n)) return null;
+  const a = Math.abs(n);
+  if(a >= 1e12) return (n/1e12).toFixed(1)+'T';
+  if(a >= 1e9)  return (n/1e9).toFixed(1)+'B';
+  if(a >= 1e6)  return (n/1e6).toFixed(1)+'M';
+  if(a >= 1e3)  return (n/1e3).toFixed(1)+'K';
+  return Number(n).toFixed(d);
+}
+function cc(n){ return !isOk(n)?'c-n': n>0?'c-g': n<0?'c-r':'c-n'; }
+function safe(v, cls, suffix=''){
+  if(!isOk(v)) return '<span class="na">N/A</span>';
+  return `<span class="mv ${cls}">${v}${suffix}</span>`;
+}
+function pill(sig){
+  if(!sig||sig==='N/A') return `<span class="pill p-na">N/A</span>`;
+  const cls = sig==='BUY'||sig==='STRONG BUY'?'p-buy': sig==='SELL'||sig==='STRONG SELL'?'p-sell':'p-hold';
+  return `<span class="pill ${cls}">${sig}</span>`;
+}
+
+/* ── Rating computations ── */
+function recInfo(mean){
+  if(!isOk(mean)) return {lbl:'N/A',cls:'c-n',pill:'p-na',sig:'N/A'};
+  if(mean<=1.5) return {lbl:'Strong Buy', cls:'c-g', pill:'p-buy',  sig:'BUY'};
+  if(mean<=2.5) return {lbl:'Buy',        cls:'c-g', pill:'p-buy',  sig:'BUY'};
+  if(mean<=3.5) return {lbl:'Hold',       cls:'c-y', pill:'p-hold', sig:'HOLD'};
+  if(mean<=4.5) return {lbl:'Sell',       cls:'c-r', pill:'p-sell', sig:'SELL'};
+  return              {lbl:'Strong Sell',cls:'c-r', pill:'p-sell', sig:'SELL'};
+}
+function zacksEst(rm, eg, rg){
+  let s = 3;
+  if(isOk(rm)){ if(rm<=1.8)s-=1.5; else if(rm<=2.3)s-=0.8; else if(rm>=4.0)s+=1; }
+  if(isOk(eg)){ if(eg>0.3)s-=0.5; else if(eg<-0.1)s+=0.5; }
+  if(isOk(rg)){ if(rg>0.15)s-=0.3; else if(rg<0)s+=0.3; }
+  s = Math.max(1, Math.min(5, Math.round(s)));
+  const L = {1:'Strong Buy',2:'Buy',3:'Hold',4:'Sell',5:'Strong Sell'};
+  const C = {1:'c-g',2:'c-g',3:'c-y',4:'c-r',5:'c-r'};
+  const S = {1:'BUY',2:'BUY',3:'HOLD',4:'SELL',5:'SELL'};
+  return {rank:s, lbl:L[s], cls:C[s], sig:S[s]};
+}
+function saEst(pe, eg, rg, pm, roe, w52h, w52l, cur){
+  const gm = {A:5,B:4,C:3,D:2};
+  let val=null, growth=null, prof=null, mom=null;
+  if(isOk(pe))  val    = pe<15?'A': pe<25?'B': pe<35?'C':'D';
+  if(isOk(eg)||isOk(rg)){ const ag=((eg||0)+(rg||0))/(isOk(eg)&&isOk(rg)?2:1); growth=ag>0.25?'A':ag>0.1?'B':ag>0?'C':'D'; }
+  if(isOk(pm)||isOk(roe)){ const ap=((pm||0)+((roe||0)/2))/2; prof=ap>0.2?'A':ap>0.1?'B':ap>0?'C':'D'; }
+  if(isOk(w52h)&&isOk(w52l)&&isOk(cur)&&w52h!==w52l){ const r=(cur-w52l)/(w52h-w52l); mom=r>0.75?'A':r>0.5?'B':r>0.25?'C':'D'; }
+  const gs  = [val,growth,prof,mom].filter(Boolean);
+  const avg = gs.length ? gs.reduce((a,g)=>a+gm[g],0)/gs.length : 3;
+  const sc  = avg.toFixed(2);
+  const sig = parseFloat(sc)>=4 ? {lbl:'BUY',cls:'c-g',pp:'p-buy'} : parseFloat(sc)>=3 ? {lbl:'HOLD',cls:'c-y',pp:'p-hold'} : {lbl:'SELL',cls:'c-r',pp:'p-sell'};
+  return {score:sc, val, growth, prof, mom, sig};
+}
+function grC(g){ return g==='A'||g==='B'?'c-g': g==='C'?'c-y': g?'c-r':'c-n'; }
+
+function trendRow(t){
+  const sb=t.strongBuy||0,b=t.buy||0,h=t.hold||0,s=t.sell||0,ss=t.strongSell||0,tot=sb+b+h+s+ss;
+  if(!tot) return '<span class="na">N/A</span>';
+  const mean = ((sb*1+b*2+h*3+s*4+ss*5)/tot).toFixed(2);
+  const ri = recInfo(parseFloat(mean));
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-family:var(--font-m);font-size:9px">
+    <span style="color:var(--green)">強買:${sb}</span><span style="color:var(--green)">買:${b}</span>
+    <span style="color:var(--yellow)">持:${h}</span><span style="color:var(--red)">賣:${s}</span>
+    <span style="color:var(--red)">強賣:${ss}</span>
+    <span class="pill ${ri.pill}">${ri.lbl}</span>
+  </div>`;
+}
+
+/* ── Indicator math ── */
+function calcMA(arr, n){
+  return arr.map((_,i)=>{
+    if(i<n-1) return null;
+    return arr.slice(i-n+1,i+1).reduce((a,b)=>a+b,0)/n;
+  });
+}
+function calcBB(arr, n=20, mult=1.0){
+  const mid = calcMA(arr,n);
+  return arr.map((_,i)=>{
+    if(mid[i]===null) return {mid:null,upper:null,lower:null};
+    const sl=arr.slice(i-n+1,i+1), m=mid[i];
+    const std=Math.sqrt(sl.reduce((a,b)=>a+(b-m)**2,0)/n);
+    return {mid:m, upper:m+mult*std, lower:m-mult*std};
+  });
+}
+
+/* ── Chart ── */
+function drawChart(canvas, ohlcv){
+  const dpr=window.devicePixelRatio||1, W=canvas.clientWidth||430, H=320;
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  canvas.style.height=H+'px';
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  const PAD={top:24,right:58,bottom:38,left:6};
+  const PW=W-PAD.left-PAD.right, PH=H-PAD.top-PAD.bottom;
+  ctx.fillStyle='#11131c'; ctx.fillRect(0,0,W,H);
+
+  const n=ohlcv.length;
+  if(n<5){ ctx.fillStyle='#5a6278'; ctx.font='11px monospace'; ctx.textAlign='center'; ctx.fillText('數據不足',W/2,H/2); return; }
+
+  const closes=ohlcv.map(d=>d.c);
+  const ma5=calcMA(closes,5), ma10=calcMA(closes,10), bb20=calcBB(closes,20,1.0);
+
+  let lo=Infinity, hi=-Infinity;
+  ohlcv.forEach(d=>{lo=Math.min(lo,d.l);hi=Math.max(hi,d.h);});
+  bb20.forEach(b=>{if(b.upper){lo=Math.min(lo,b.lower);hi=Math.max(hi,b.upper);}});
+  const pad=(hi-lo)*0.06; lo-=pad; hi+=pad;
+
+  const yS=p=>PAD.top+PH-(p-lo)/(hi-lo)*PH;
+  const xS=i=>PAD.left+(i+0.5)*(PW/n);
+
+  // Grid
+  for(let gi=0;gi<=4;gi++){
+    const pv=lo+(hi-lo)*gi/4, yp=yS(pv);
+    ctx.strokeStyle='#1e2235'; ctx.lineWidth=0.5;
+    ctx.beginPath(); ctx.moveTo(PAD.left,yp); ctx.lineTo(W-PAD.right,yp); ctx.stroke();
+    ctx.fillStyle='#5a6278'; ctx.font=`8px 'IBM Plex Mono',monospace`; ctx.textAlign='left';
+    ctx.fillText('$'+pv.toFixed(pv<10?2:pv<100?1:0), W-PAD.right+3, yp+3);
+  }
+  const every=Math.max(1,Math.ceil(n/7));
+  ctx.fillStyle='#5a6278'; ctx.font=`8px 'IBM Plex Mono',monospace`; ctx.textAlign='center';
+  ohlcv.forEach((d,i)=>{
+    if(i%every===0){
+      const dt=new Date(d.t*1000);
+      ctx.fillText(`${dt.getMonth()+1}/${dt.getDate()}`, xS(i), H-PAD.bottom+12);
+      ctx.strokeStyle='#1e2235'; ctx.lineWidth=0.4;
+      ctx.beginPath(); ctx.moveTo(xS(i),PAD.top); ctx.lineTo(xS(i),H-PAD.bottom); ctx.stroke();
+    }
+  });
+
+  // BB fill
+  if(bb20.some(b=>b.upper)){
+    ctx.beginPath(); let f=true;
+    bb20.forEach((b,i)=>{if(!b.upper)return; if(f){ctx.moveTo(xS(i),yS(b.upper));f=false;}else ctx.lineTo(xS(i),yS(b.upper));});
+    for(let i=n-1;i>=0;i--){const b=bb20[i];if(!b.lower)continue;ctx.lineTo(xS(i),yS(b.lower));}
+    ctx.closePath(); ctx.fillStyle='rgba(255,215,64,.04)'; ctx.fill();
+
+    function dLine(vals, col, lw, dash=[]){
+      ctx.beginPath(); let f=true;
+      vals.forEach((v,i)=>{if(v===null)return;if(f){ctx.moveTo(xS(i),yS(v));f=false;}else ctx.lineTo(xS(i),yS(v));});
+      ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.setLineDash(dash); ctx.stroke(); ctx.setLineDash([]);
+    }
+    dLine(bb20.map(b=>b.upper),'rgba(255,215,64,.75)',1.2,[3,3]);
+    dLine(bb20.map(b=>b.lower),'rgba(255,215,64,.75)',1.2,[3,3]);
+    dLine(bb20.map(b=>b.mid),  'rgba(160,160,255,.4)', 0.8);
+  }
+
+  // Candles
+  const cw=Math.max(1.5,PW/n*0.55);
+  ohlcv.forEach((d,i)=>{
+    const x=xS(i), bull=d.c>=d.o;
+    ctx.strokeStyle=bull?'#00e676':'#ff4f4f';
+    ctx.fillStyle  =bull?'rgba(0,230,118,.18)':'rgba(255,79,79,.88)';
+    ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,yS(d.h)); ctx.lineTo(x,yS(d.l)); ctx.stroke();
+    const bT=Math.min(yS(d.o),yS(d.c)), bH=Math.max(1.5,Math.abs(yS(d.c)-yS(d.o)));
+    ctx.fillRect(x-cw/2,bT,cw,bH); ctx.strokeRect(x-cw/2,bT,cw,bH);
+  });
+
+  // MA lines
+  function sLine(arr,col,lw){
+    ctx.beginPath(); let f=true;
+    arr.forEach((v,i)=>{if(v===null)return;if(f){ctx.moveTo(xS(i),yS(v));f=false;}else ctx.lineTo(xS(i),yS(v));});
+    ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.stroke();
+  }
+  sLine(ma5, '#00c8ff',1.5);
+  sLine(ma10,'#ff9f40',1.5);
+
+  ctx.strokeStyle='#1e2235'; ctx.lineWidth=1;
+  ctx.strokeRect(PAD.left,PAD.top,PW,PH);
+
+  // BB badge
+  const last=ohlcv[n-1], bb=bb20[n-1];
+  if(bb&&bb.upper){
+    let sig='帶內', sc='#ffd740';
+    if(last.c>bb.upper){sig='超買 ↑';sc='#ff4f4f';}
+    if(last.c<bb.lower){sig='超賣 ↓';sc='#00e676';}
+    ctx.fillStyle=sc; ctx.font=`bold 9px 'IBM Plex Mono',monospace`; ctx.textAlign='left';
+    ctx.fillText('BB: '+sig, PAD.left+4, PAD.top+14);
+  }
+}
+
+/* ── MAIN ── */
+async function run(){
+  const ticker = tin.value.trim().toUpperCase();
+  if(!ticker) return;
+
+  const ok = await checkServer();
+  if(!ok){ return; }
+
+  document.getElementById('errBox').className='err';
+  document.getElementById('res').className='res';
+  document.getElementById('loading').className='loading on';
+  goBtn.disabled=true;
+  document.getElementById('loadTxt').textContent=`正在抓取 ${ticker} 數據...`;
+
+  try{
+    const [rQ, rH] = await Promise.all([
+      fetch(`${BASE}/quote?ticker=${ticker}`, {signal:AbortSignal.timeout(20000)}),
+      fetch(`${BASE}/history?ticker=${ticker}&period=3mo`, {signal:AbortSignal.timeout(20000)})
+    ]);
+
+    const dQ = await rQ.json();
+    const dH = await rH.json();
+
+    if(!rQ.ok)  throw new Error(dQ.error || `HTTP ${rQ.status}`);
+
+    const d     = dQ;
+    const ohlcv = dH.ohlcv || [];
+
+    const cur   = d.currentPrice, prev=d.previousClose;
+    const chgA  = d.change ?? (cur&&prev ? cur-prev : null);
+    const chgP  = d.changePct ?? (chgA&&prev ? chgA/prev : null);
+
+    const rec   = recInfo(d.recommendationMean);
+    const zk    = zacksEst(d.recommendationMean, d.earningsGrowth, d.revenueGrowth);
+    const sa    = saEst(d.trailingPE, d.earningsGrowth, d.revenueGrowth, d.profitMargins,
+                        d.returnOnEquity, d.fiftyTwoWeekHigh, d.fiftyTwoWeekLow, cur);
+    const tpRaw = isOk(d.recommendationMean) ? Math.max(1,Math.min(10,Math.round((5-d.recommendationMean)/4*9+1))) : null;
+    const tpCls = tpRaw ? (tpRaw>=8?'c-g':tpRaw>=5?'c-y':'c-r') : 'c-n';
+    const upside= isOk(d.targetMeanPrice)&&isOk(cur) ? ((d.targetMeanPrice-cur)/cur*100) : null;
+
+    document.getElementById('loading').className='loading';
+    document.getElementById('res').className='res on';
+
+    document.getElementById('res').innerHTML = `
+    <div class="stk-hdr">
+      <div class="stk-left">
+        <div class="tkr">${d.ticker}</div>
+        <div class="cname">${d.companyName}</div>
+        ${d.sector?`<div class="stag">${d.sector}${d.industry?' · '+d.industry:''}</div>`:''}
+      </div>
+      <div class="price-block">
+        <div class="price">${isOk(cur)?'$'+cur.toFixed(2):'<span class="na">N/A</span>'}</div>
+        <div class="chg ${cc(chgA)}">${isOk(chgA)?(chgA>=0?'+':'')+chgA.toFixed(2):''} ${isOk(chgP)?'('+(chgP>=0?'+':"")+(chgP*100).toFixed(2)+'%)':''}</div>
+        <div class="mcap">市值：${isOk(d.marketCap)?fmtN(d.marketCap):'N/A'}</div>
+      </div>
+    </div>
+
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:3px;
+      padding:8px 12px;margin-bottom:18px;font-family:var(--font-m);font-size:9px;color:var(--muted);">
+      ▸ 數據：Yahoo Finance（yfinance）&nbsp;·&nbsp; ${new Date().toLocaleString('zh-TW')} &nbsp;·&nbsp;
+      <b style="color:var(--accent2)">Zacks/TipRanks/SA 評分為估算值，非官方數據</b>
+    </div>
+
+    <div class="main-cols">
+      <!-- LEFT -->
+      <div>
+        <div class="sec">三大系統評分估算</div>
+        <div class="cards">
+          <!-- ZACKS -->
+          <div class="card zk">
+            <div class="card-src">ZACKS RANK (估算)</div>
+            <div class="card-score ${zk.cls}">#${zk.rank}</div>
+            <div class="card-lbl ${zk.cls}">${zk.lbl}</div>
+            <div class="metrics">
+              <div class="mrow"><span class="mkey">信號</span>${pill(zk.sig)}</div>
+              <div class="mrow"><span class="mkey">共識均值</span>${safe(isOk(d.recommendationMean)?d.recommendationMean.toFixed(2)+'/5':null,'c-n')}</div>
+              <div class="mrow"><span class="mkey">EPS成長</span>${safe(isOk(d.earningsGrowth)?(d.earningsGrowth>=0?'+':'')+(d.earningsGrowth*100).toFixed(1)+'%':null,cc(d.earningsGrowth))}</div>
+              <div class="mrow"><span class="mkey">營收成長</span>${safe(isOk(d.revenueGrowth)?(d.revenueGrowth>=0?'+':'')+(d.revenueGrowth*100).toFixed(1)+'%':null,cc(d.revenueGrowth))}</div>
+              <div class="mrow"><span class="mkey">目標價均</span>${safe(isOk(d.targetMeanPrice)?'$'+d.targetMeanPrice.toFixed(2):null,'c-n')}</div>
+              <div class="mrow"><span class="mkey">上漲空間</span>${safe(isOk(upside)?(upside>=0?'+':'')+upside.toFixed(1)+'%':null,cc(upside))}</div>
+            </div>
+          </div>
+          <!-- TIPRANKS -->
+          <div class="card tr">
+            <div class="card-src">TIPRANKS (估算)</div>
+            <div class="card-score ${tpCls}">${isOk(tpRaw)?tpRaw:'N/A'}</div>
+            <div class="card-lbl ${rec.cls}">${rec.lbl}</div>
+            <div class="metrics">
+              <div class="mrow"><span class="mkey">信號</span>${pill(rec.sig)}</div>
+              <div class="mrow"><span class="mkey">分析師</span>${safe(isOk(d.numberOfAnalystOpinions)?d.numberOfAnalystOpinions+'位':null,'c-n')}</div>
+              <div class="mrow"><span class="mkey">目標(高)</span>${safe(isOk(d.targetHighPrice)?'$'+d.targetHighPrice.toFixed(2):null,'c-g')}</div>
+              <div class="mrow"><span class="mkey">目標(均)</span>${safe(isOk(d.targetMeanPrice)?'$'+d.targetMeanPrice.toFixed(2):null,'c-n')}</div>
+              <div class="mrow"><span class="mkey">目標(低)</span>${safe(isOk(d.targetLowPrice)?'$'+d.targetLowPrice.toFixed(2):null,'c-r')}</div>
+              <div class="mrow"><span class="mkey">上漲空間</span>${safe(isOk(upside)?(upside>=0?'+':'')+upside.toFixed(1)+'%':null,cc(upside))}</div>
+            </div>
+          </div>
+          <!-- SEEKING ALPHA -->
+          <div class="card sa">
+            <div class="card-src">SEEKING ALPHA (估算)</div>
+            <div class="card-score ${sa.sig.cls}">${sa.score}</div>
+            <div class="card-lbl ${sa.sig.cls}">${sa.sig.lbl}</div>
+            <div class="metrics">
+              <div class="mrow"><span class="mkey">信號</span>${pill(sa.sig.lbl)}</div>
+              <div class="mrow"><span class="mkey">估值</span>${safe(sa.val||'N/A',grC(sa.val))}</div>
+              <div class="mrow"><span class="mkey">成長</span>${safe(sa.growth||'N/A',grC(sa.growth))}</div>
+              <div class="mrow"><span class="mkey">獲利</span>${safe(sa.prof||'N/A',grC(sa.prof))}</div>
+              <div class="mrow"><span class="mkey">動能</span>${safe(sa.mom||'N/A',grC(sa.mom))}</div>
+              <div class="mrow"><span class="mkey">EPS修正</span><span class="na">N/A</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">基本面數據（Yahoo Finance 真實數據）</div>
+        <table class="tbl">
+          <thead><tr><th>指標</th><th>數值</th><th>指標</th><th>數值</th></tr></thead>
+          <tbody>
+            <tr><td style="color:var(--muted)">本益比TTM</td><td>${isOk(d.trailingPE)?d.trailingPE.toFixed(2):'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">預期本益比</td><td>${isOk(d.forwardPE)?d.forwardPE.toFixed(2):'<span class="na">N/A</span>'}</td></tr>
+            <tr><td style="color:var(--muted)">股價淨值比</td><td>${isOk(d.priceToBook)?d.priceToBook.toFixed(2):'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">Beta</td><td>${isOk(d.beta)?d.beta.toFixed(2):'<span class="na">N/A</span>'}</td></tr>
+            <tr><td style="color:var(--muted)">52週高點</td><td class="c-g">${isOk(d.fiftyTwoWeekHigh)?'$'+d.fiftyTwoWeekHigh.toFixed(2):'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">52週低點</td><td class="c-r">${isOk(d.fiftyTwoWeekLow)?'$'+d.fiftyTwoWeekLow.toFixed(2):'<span class="na">N/A</span>'}</td></tr>
+            <tr><td style="color:var(--muted)">今日量</td><td>${isOk(d.volume)?fmtN(d.volume,0):'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">均量</td><td>${isOk(d.avgVolume)?fmtN(d.avgVolume,0):'<span class="na">N/A</span>'}</td></tr>
+            <tr><td style="color:var(--muted)">淨利率</td><td class="${cc(d.profitMargins)}">${isOk(d.profitMargins)?(d.profitMargins*100).toFixed(1)+'%':'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">ROE</td><td class="${cc(d.returnOnEquity)}">${isOk(d.returnOnEquity)?(d.returnOnEquity*100).toFixed(1)+'%':'<span class="na">N/A</span>'}</td></tr>
+            <tr><td style="color:var(--muted)">毛利率</td><td class="${cc(d.grossMargins)}">${isOk(d.grossMargins)?(d.grossMargins*100).toFixed(1)+'%':'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">殖利率</td><td class="c-g">${isOk(d.dividendYield)?(d.dividendYield*100).toFixed(2)+'%':'<span class="na">N/A</span>'}</td></tr>
+            <tr><td style="color:var(--muted)">負債比</td><td>${isOk(d.debtToEquity)?d.debtToEquity.toFixed(1):'<span class="na">N/A</span>'}</td>
+                <td style="color:var(--muted)">自由現金流</td><td class="${cc(d.freeCashflow)}">${isOk(d.freeCashflow)?fmtN(d.freeCashflow):'<span class="na">N/A</span>'}</td></tr>
+          </tbody>
+        </table>
+
+        <div class="sec">分析師評級趨勢（真實數據）</div>
+        <table class="tbl">
+          <thead><tr><th>期間</th><th>評級分佈</th></tr></thead>
+          <tbody>
+            ${(d.recommendationTrend||[]).length
+              ? d.recommendationTrend.slice(0,4).map(t=>`<tr><td style="color:var(--muted);width:70px">${t.period}</td><td>${trendRow(t)}</td></tr>`).join('')
+              : '<tr><td colspan="2"><span class="na">N/A</span></td></tr>'}
+          </tbody>
+        </table>
+
+        <div class="sec">近期評級異動（真實數據）</div>
+        <table class="tbl">
+          <thead><tr><th>日期</th><th>機構</th><th>動作</th><th>評級</th></tr></thead>
+          <tbody>
+            ${(d.upgrades||[]).length
+              ? d.upgrades.slice(0,7).map(u=>{
+                  const ac=u.action==='up'||u.action==='upgrade'?'c-g':u.action==='down'||u.action==='downgrade'?'c-r':'c-y';
+                  const al=u.action==='up'||u.action==='upgrade'?'⬆ 升評':u.action==='down'||u.action==='downgrade'?'⬇ 降評':u.action==='init'?'◆ 初評':'→ 維持';
+                  return`<tr><td style="color:var(--muted)">${u.date||'N/A'}</td><td>${u.firm||'N/A'}</td><td class="${ac}">${al}</td><td>${u.toGrade||'<span class="na">N/A</span>'}</td></tr>`;
+                }).join('')
+              : '<tr><td colspan="4"><span class="na">N/A</span></td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- RIGHT: CHART -->
+      <div>
+        <div class="chart-panel">
+          <div class="chart-title">
+            <span>📈 ${d.ticker} · 近3個月日K線</span>
+            <div class="legend">
+              <div class="leg"><div class="leg-line" style="background:#00c8ff"></div>MA5</div>
+              <div class="leg"><div class="leg-line" style="background:#ff9f40"></div>MA10</div>
+              <div class="leg"><div class="leg-dash"></div>BB20±1σ</div>
+            </div>
+          </div>
+          ${ohlcv.length>=5
+            ? `<canvas id="chart" style="width:100%;display:block"></canvas>`
+            : `<div class="chart-err">⚠ K線數據不足<br><a href="https://finance.yahoo.com/chart/${d.ticker}" target="_blank" style="color:var(--accent);font-size:9px">→ Yahoo Finance 查看圖表</a></div>`}
+        </div>
+      </div>
+    </div>
+
+    <!-- LINKS -->
+    <div class="sec">官方評級（一鍵跳轉）</div>
+    <div class="lk-grid">
+      <a class="lk" href="https://www.zacks.com/stock/quote/${d.ticker}" target="_blank">
+        <div class="lk-src">ZACKS</div><div class="lk-name">Zacks 官方評級</div>
+        <div class="lk-desc">#1-5排名 · EPS修正 · VGM · 行業排名</div>
+        <div class="lk-arr">→ zacks.com ↗</div>
+      </a>
+      <a class="lk" href="https://www.tipranks.com/stocks/${d.ticker}/forecast" target="_blank">
+        <div class="lk-src">TIPRANKS</div><div class="lk-name">TipRanks Smart Score</div>
+        <div class="lk-desc">Smart Score · 分析師排名 · 內部人士 · 對沖基金</div>
+        <div class="lk-arr">→ tipranks.com ↗</div>
+      </a>
+      <a class="lk" href="https://seekingalpha.com/symbol/${d.ticker}/ratings/quant-ratings" target="_blank">
+        <div class="lk-src">SEEKING ALPHA</div><div class="lk-name">Quant Rating</div>
+        <div class="lk-desc">估值/成長/獲利/動能 A-F 評級</div>
+        <div class="lk-arr">→ seekingalpha.com ↗</div>
+      </a>
+    </div>
+    <div class="lk-grid" style="grid-template-columns:1fr 1fr;margin-bottom:28px">
+      <a class="lk" href="https://www.futunn.com/stock/${d.ticker}-US" target="_blank">
+        <div class="lk-src">富途牛牛</div><div class="lk-name">富途個股頁面</div>
+        <div class="lk-desc">評級 · 目標價 · 機構評分</div>
+        <div class="lk-arr">→ futunn.com ↗</div>
+      </a>
+      <a class="lk" href="https://finance.yahoo.com/quote/${d.ticker}/analysis/" target="_blank">
+        <div class="lk-src">YAHOO FINANCE</div><div class="lk-name">分析師預測頁面</div>
+        <div class="lk-desc">EPS預測 · 營收預測 · 評級歷史</div>
+        <div class="lk-arr">→ finance.yahoo.com ↗</div>
+      </a>
+    </div>
+    `;
+
+    if(ohlcv.length>=5){
+      requestAnimationFrame(()=>{
+        const cv = document.getElementById('chart');
+        if(cv) drawChart(cv, ohlcv);
+      });
+    }
+
+  } catch(err){
+    document.getElementById('loading').className='loading';
+    document.getElementById('errBox').className='err on';
+    document.getElementById('errBox').innerHTML=`<b>▸ 錯誤：</b>${err.message}<br><br>
+      <span style="color:var(--muted);font-size:9px">請稍後再試，或確認伺服器正常運作中</span>`;
+  }
+  goBtn.disabled=false;
+}
+</script>
+</body>
+</html>
